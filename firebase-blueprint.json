@@ -1,0 +1,240 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "User account record with registration metadata, admin-controlled password/PIN change policy, and group status.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Firebase Auth UID of the user." },
+        "displayName": { "type": "string", "description": "User full display name." },
+        "username": { "type": "string", "description": "Optional chosen handle/username." },
+        "accountType": { "type": "string", "enum": ["center_support", "member"], "description": "Selected account type on registration." },
+        "email": { "type": "string", "description": "User email (PII - owner or admin only)." },
+        "photoUrl": { "type": "string", "description": "Optional profile photo URL." },
+        "role": { "type": "string", "enum": ["member", "admin"], "description": "Access role managed by admins." },
+        "joinedGroup": { "type": "boolean", "description": "Whether the user has been auto-joined to the official support group." },
+        "passcodeHash": { "type": "string", "description": "SHA-256 hash of user-managed in-app support passcode/PIN." },
+        "accountStatus": { "type": "string", "enum": ["active", "suspended"], "description": "Account state managed by admins." },
+        "passwordChangeAllowed": { "type": "boolean", "description": "Whether user is allowed to update their own passcode/password setting." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation timestamp written with FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Update timestamp written with FieldValue.serverTimestamp()." }
+      },
+      "required": ["userId", "displayName", "role", "joinedGroup", "accountStatus", "passwordChangeAllowed", "createdAt", "updatedAt"]
+    },
+    "AdminGrant": {
+      "title": "AdminGrant",
+      "description": "Trusted UID grant elevating a user to Admin Management access with optional console passcode hash.",
+      "type": "object",
+      "properties": {
+        "adminUid": { "type": "string" },
+        "displayName": { "type": "string" },
+        "title": { "type": "string" },
+        "adminUsername": { "type": "string" },
+        "adminPasscodeHash": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["adminUid", "displayName", "title", "createdAt", "updatedAt"]
+    },
+    "SupportAdminSlot": {
+      "title": "SupportAdminSlot",
+      "description": "Public support admin card (7 WhatsApp-style group admins shown in chat).",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "slotNumber": { "type": "integer" },
+        "name": { "type": "string" },
+        "title": { "type": "string" },
+        "department": { "type": "string" },
+        "onlineStatus": { "type": "string", "enum": ["online", "away", "offline"] },
+        "bio": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "slotNumber", "name", "title", "department", "onlineStatus", "createdAt", "updatedAt"]
+    },
+    "SupportGroup": {
+      "title": "SupportGroup",
+      "description": "Official Center Support group document.",
+      "type": "object",
+      "properties": {
+        "groupType": { "type": "string", "enum": ["official"] },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "adminCount": { "type": "integer" },
+        "allowMemberMessages": { "type": "boolean" },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupType", "name", "description", "adminCount", "allowMemberMessages", "createdBy", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "User membership document inside the official support group.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "displayName": { "type": "string" },
+        "role": { "type": "string", "enum": ["member", "admin"] },
+        "muted": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "displayName", "role", "muted", "createdAt", "updatedAt"]
+    },
+    "GroupMessage": {
+      "title": "GroupMessage",
+      "description": "Real-time WhatsApp-style group chat message supporting text, voice notes, images, camera photos, and documents.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["member", "admin"] },
+        "messageType": { "type": "string", "enum": ["text", "voice", "image", "document", "camera"] },
+        "text": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentMime": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "attachmentDataBase64": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "senderId", "senderName", "senderRole", "messageType", "text", "createdAt", "updatedAt"]
+    },
+    "BroadcastPost": {
+      "title": "BroadcastPost",
+      "description": "Official broadcast announcement visible at the top of chat and in Broadcasts tab.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "category": { "type": "string", "enum": ["announcement", "new_service", "alert", "update"] },
+        "messageType": { "type": "string", "enum": ["text", "voice", "image", "document", "camera"] },
+        "attachmentName": { "type": "string" },
+        "attachmentMime": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "attachmentDataBase64": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "pinned": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "authorId", "authorName", "title", "body", "category", "messageType", "pinned", "createdAt", "updatedAt"]
+    },
+    "BroadcastReply": {
+      "title": "BroadcastReply",
+      "description": "User or admin reply inside the broadcast channel supporting text, voice, image, camera, and document.",
+      "type": "object",
+      "properties": {
+        "broadcastId": { "type": "string" },
+        "channelId": { "type": "string" },
+        "senderId": { "type": "string" },
+        "senderName": { "type": "string" },
+        "senderRole": { "type": "string", "enum": ["member", "admin"] },
+        "messageType": { "type": "string", "enum": ["text", "voice", "image", "document", "camera"] },
+        "text": { "type": "string" },
+        "attachmentName": { "type": "string" },
+        "attachmentMime": { "type": "string" },
+        "attachmentSizeBytes": { "type": "integer" },
+        "attachmentDataBase64": { "type": "string" },
+        "voiceDurationSec": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["broadcastId", "channelId", "senderId", "senderName", "senderRole", "messageType", "text", "createdAt", "updatedAt"]
+    },
+    "BlogPost": {
+      "title": "BlogPost",
+      "description": "Support guide, update, or blogging article.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "authorId": { "type": "string" },
+        "authorName": { "type": "string" },
+        "title": { "type": "string" },
+        "summary": { "type": "string" },
+        "content": { "type": "string" },
+        "category": { "type": "string" },
+        "coverKey": { "type": "string", "enum": ["welcome", "broadcast", "hero"] },
+        "published": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "readMinutes": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "authorId", "authorName", "title", "summary", "content", "category", "coverKey", "published", "featured", "readMinutes", "createdAt", "updatedAt"]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Admin-triggered notification shown in-app and via Android notification shade.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "notificationType": { "type": "string", "enum": ["broadcast", "new_service", "blog", "admin_chat", "password_policy"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "targetUserId", "title", "body", "notificationType", "createdBy", "createdAt", "updatedAt"]
+    },
+    "AppSettings": {
+      "title": "AppSettings",
+      "description": "Global control settings edited from Admin Management.",
+      "type": "object",
+      "properties": {
+        "appTitle": { "type": "string" },
+        "adminAppTitle": { "type": "string" },
+        "groupName": { "type": "string" },
+        "groupDescription": { "type": "string" },
+        "allowUserPasswordChange": { "type": "boolean" },
+        "allowUserBroadcastMedia": { "type": "boolean" },
+        "allowUserGroupChat": { "type": "boolean" },
+        "activeServiceNotice": { "type": "string" },
+        "updatedBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["appTitle", "adminAppTitle", "groupName", "groupDescription", "allowUserPasswordChange", "allowUserBroadcastMedia", "allowUserGroupChat", "activeServiceNotice", "updatedBy", "createdAt", "updatedAt"]
+    },
+    "ServiceItem": {
+      "title": "ServiceItem",
+      "description": "Support service entry managed by admins; adding one notifies users.",
+      "type": "object",
+      "properties": {
+        "channelId": { "type": "string" },
+        "name": { "type": "string" },
+        "description": { "type": "string" },
+        "category": { "type": "string" },
+        "status": { "type": "string", "enum": ["active", "coming_soon", "paused"] },
+        "createdBy": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["channelId", "name", "description", "category", "status", "createdBy", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": { "schema": { "$ref": "UserProfile" }, "description": "Private user profiles and password policy controls." },
+    "/admins/{adminUid}": { "schema": { "$ref": "AdminGrant" }, "description": "Trusted admin grant registry." },
+    "/supportAdmins/{adminId}": { "schema": { "$ref": "SupportAdminSlot" }, "description": "The 7 visible WhatsApp-style support admins in the group." },
+    "/groups/{groupId}": { "schema": { "$ref": "SupportGroup" }, "description": "Official Center Support group metadata." },
+    "/groups/{groupId}/members/{memberUid}": { "schema": { "$ref": "GroupMember" }, "description": "Auto-joined group members." },
+    "/groupMessages/{messageId}": { "schema": { "$ref": "GroupMessage" }, "description": "Official support group chat messages." },
+    "/broadcasts/{broadcastId}": { "schema": { "$ref": "BroadcastPost" }, "description": "Official broadcast announcements." },
+    "/broadcastReplies/{replyId}": { "schema": { "$ref": "BroadcastReply" }, "description": "User and admin multimedia replies to broadcasts." },
+    "/blogPosts/{postId}": { "schema": { "$ref": "BlogPost" }, "description": "Blogging articles and service guides." },
+    "/notifications/{notificationId}": { "schema": { "$ref": "AppNotification" }, "description": "Broadcast, new service, and admin notifications." },
+    "/appSettings/{settingId}": { "schema": { "$ref": "AppSettings" }, "description": "Global control flags managed by Admin Management." },
+    "/serviceItems/{serviceId}": { "schema": { "$ref": "ServiceItem" }, "description": "Catalog of support services managed by admins." }
+  }
+}

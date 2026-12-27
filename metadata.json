@@ -1,0 +1,6 @@
+{
+  "name": "Center Support Chat",
+  "description": "Real-time support group chat, broadcast announcements, blogging hub, notifications, and Admin Management console.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

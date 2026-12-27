@@ -1,0 +1,431 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net - default deny all
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ---------- CORE PRIMITIVES ----------
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        ('email' in request.auth.token &&
+         'email_verified' in request.auth.token &&
+         request.auth.token.email_verified == true &&
+         request.auth.token.email in ['technicalofficial001@gmail.com', 'malikasadmod@gmail.com']) ||
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isOptionalString(data, field, maxLen) {
+      return !(field in data) || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidMessageType(t) {
+      return t in ['text', 'voice', 'image', 'document', 'camera'];
+    }
+
+    // ---------- VALIDATION HELPERS ----------
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             isOptionalString(data, 'username', 40) &&
+             (!('accountType' in data) || data.accountType in ['center_support', 'member']) &&
+             isOptionalString(data, 'email', 160) &&
+             isOptionalString(data, 'photoUrl', 500) &&
+             data.role in ['member', 'admin'] &&
+             data.joinedGroup is bool &&
+             isOptionalString(data, 'passcodeHash', 128) &&
+             data.accountStatus in ['active', 'suspended'] &&
+             data.passwordChangeAllowed is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAdminGrant(data) {
+      return data.adminUid is string && data.adminUid.size() >= 1 && data.adminUid.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             isOptionalString(data, 'adminUsername', 60) &&
+             isOptionalString(data, 'adminPasscodeHash', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportAdminSlot(data) {
+      return data.groupId == 'center_support_main' &&
+             data.slotNumber is int && data.slotNumber >= 1 && data.slotNumber <= 7 &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 80 &&
+             data.department is string && data.department.size() >= 1 && data.department.size() <= 80 &&
+             data.onlineStatus in ['online', 'away', 'offline'] &&
+             isOptionalString(data, 'bio', 240) &&
+             isOptionalString(data, 'updatedBy', 128) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidSupportGroup(data) {
+      return data.groupType == 'official' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+             data.adminCount is int && data.adminCount >= 1 && data.adminCount <= 20 &&
+             data.allowMemberMessages is bool &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupMember(data) {
+      return data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.role in ['member', 'admin'] &&
+             data.muted is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidGroupMessage(data) {
+      return data.groupId == 'center_support_main' &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['member', 'admin'] &&
+             isValidMessageType(data.messageType) &&
+             data.text is string && data.text.size() <= 2000 &&
+             isOptionalString(data, 'attachmentName', 200) &&
+             isOptionalString(data, 'attachmentMime', 100) &&
+             isOptionalInt(data, 'attachmentSizeBytes', 0, 50000000) &&
+             isOptionalString(data, 'attachmentDataBase64', 180000) &&
+             isOptionalInt(data, 'voiceDurationSec', 0, 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBroadcastPost(data) {
+      return data.channelId == 'center_broadcast' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 3000 &&
+             data.category in ['announcement', 'new_service', 'alert', 'update'] &&
+             isValidMessageType(data.messageType) &&
+             isOptionalString(data, 'attachmentName', 200) &&
+             isOptionalString(data, 'attachmentMime', 100) &&
+             isOptionalInt(data, 'attachmentSizeBytes', 0, 50000000) &&
+             isOptionalString(data, 'attachmentDataBase64', 180000) &&
+             isOptionalInt(data, 'voiceDurationSec', 0, 120) &&
+             data.pinned is bool &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBroadcastReply(data) {
+      return data.broadcastId is string && isValidId(data.broadcastId) &&
+             data.channelId == 'center_broadcast' &&
+             data.senderId is string && data.senderId.size() >= 1 && data.senderId.size() <= 128 &&
+             data.senderName is string && data.senderName.size() >= 1 && data.senderName.size() <= 80 &&
+             data.senderRole in ['member', 'admin'] &&
+             isValidMessageType(data.messageType) &&
+             data.text is string && data.text.size() <= 2000 &&
+             isOptionalString(data, 'attachmentName', 200) &&
+             isOptionalString(data, 'attachmentMime', 100) &&
+             isOptionalInt(data, 'attachmentSizeBytes', 0, 50000000) &&
+             isOptionalString(data, 'attachmentDataBase64', 180000) &&
+             isOptionalInt(data, 'voiceDurationSec', 0, 120) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidBlogPost(data) {
+      return data.channelId == 'center_blog' &&
+             data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 8000 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.coverKey in ['welcome', 'broadcast', 'hero'] &&
+             data.published is bool &&
+             data.featured is bool &&
+             data.readMinutes is int && data.readMinutes >= 1 && data.readMinutes <= 60 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppNotification(data) {
+      return data.channelId == 'center_notifications' &&
+             data.targetUserId is string && data.targetUserId.size() >= 1 && data.targetUserId.size() <= 128 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 140 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 600 &&
+             data.notificationType in ['broadcast', 'new_service', 'blog', 'admin_chat', 'password_policy'] &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppSettings(data) {
+      return data.appTitle is string && data.appTitle.size() >= 1 && data.appTitle.size() <= 80 &&
+             data.adminAppTitle is string && data.adminAppTitle.size() >= 1 && data.adminAppTitle.size() <= 80 &&
+             data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 100 &&
+             data.groupDescription is string && data.groupDescription.size() >= 1 && data.groupDescription.size() <= 400 &&
+             data.allowUserPasswordChange is bool &&
+             data.allowUserBroadcastMedia is bool &&
+             data.allowUserGroupChat is bool &&
+             data.activeServiceNotice is string && data.activeServiceNotice.size() <= 300 &&
+             data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidServiceItem(data) {
+      return data.channelId == 'center_services' &&
+             data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+             data.description is string && data.description.size() >= 1 && data.description.size() <= 400 &&
+             data.category is string && data.category.size() >= 1 && data.category.size() <= 60 &&
+             data.status in ['active', 'coming_soon', 'paused'] &&
+             data.createdBy is string && data.createdBy.size() >= 1 && data.createdBy.size() <= 128 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // ---------- COLLECTION RULES ----------
+
+    // Users (PII isolated to owner or admin; DB enforces passwordChangeAllowed)
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isSignedIn() && isValidId(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       request.auth.uid == userId &&
+                       incoming().userId == request.auth.uid &&
+                       incoming().keys().hasAll(['userId', 'displayName', 'role', 'joinedGroup', 'accountStatus', 'passwordChangeAllowed', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['userId', 'displayName', 'username', 'accountType', 'email', 'photoUrl', 'role', 'joinedGroup', 'passcodeHash', 'accountStatus', 'passwordChangeAllowed', 'createdAt', 'updatedAt']) &&
+                       (isAdmin() || (incoming().role == 'member' && incoming().accountStatus == 'active' && incoming().passwordChangeAllowed == true));
+
+      allow update: if isSignedIn() && isValidId(userId) && isValidUserProfile(incoming()) && (
+        isAdmin() ||
+        (
+          request.auth.uid == userId &&
+          incoming().userId == existing().userId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().role == existing().role &&
+          incoming().accountStatus == existing().accountStatus &&
+          incoming().passwordChangeAllowed == existing().passwordChangeAllowed &&
+          (!incoming().diff(existing()).affectedKeys().hasAny(['passcodeHash']) || existing().passwordChangeAllowed == true) &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'username', 'accountType', 'photoUrl', 'joinedGroup', 'passcodeHash', 'updatedAt'])
+        )
+      );
+
+      allow delete: if isAdmin();
+    }
+
+    // Trusted Admin grants (read restricted to owner or admin; writes admin only)
+    match /admins/{adminUid} {
+      allow get: if isSignedIn() && isValidId(adminUid) && (request.auth.uid == adminUid || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(adminUid) && isValidAdminGrant(incoming()) &&
+                       incoming().keys().hasAll(['adminUid', 'displayName', 'title', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['adminUid', 'displayName', 'title', 'adminUsername', 'adminPasscodeHash', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(adminUid) && isValidAdminGrant(incoming()) &&
+                       incoming().adminUid == existing().adminUid &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'title', 'adminUsername', 'adminPasscodeHash', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminUid);
+    }
+
+    // 7 Support Admin slots shown WhatsApp-style in the official group
+    match /supportAdmins/{adminId} {
+      allow get: if isSignedIn() && isValidId(adminId) && (existing().groupId == 'center_support_main' || isAdmin());
+      allow list: if isSignedIn() && (existing().groupId == 'center_support_main' || isAdmin());
+      allow create: if isAdmin() && isValidId(adminId) && isValidSupportAdminSlot(incoming()) &&
+                       incoming().keys().hasAll(['groupId', 'slotNumber', 'name', 'title', 'department', 'onlineStatus', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['groupId', 'slotNumber', 'name', 'title', 'department', 'onlineStatus', 'bio', 'updatedBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(adminId) && isValidSupportAdminSlot(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'title', 'department', 'onlineStatus', 'bio', 'updatedBy', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(adminId);
+    }
+
+    // Official Support Group metadata + auto-joined members subcollection
+    match /groups/{groupId} {
+      allow get: if isSignedIn() && isValidId(groupId) && (existing().groupType == 'official' || isAdmin());
+      allow list: if isSignedIn() && (existing().groupType == 'official' || isAdmin());
+      allow create: if isAdmin() && isValidId(groupId) && isValidSupportGroup(incoming()) &&
+                       incoming().keys().hasAll(['groupType', 'name', 'description', 'adminCount', 'allowMemberMessages', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['groupType', 'name', 'description', 'adminCount', 'allowMemberMessages', 'createdBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(groupId) && isValidSupportGroup(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'adminCount', 'allowMemberMessages', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(groupId);
+
+      match /members/{memberUid} {
+        allow get: if isSignedIn() && isValidId(groupId) && isValidId(memberUid) && (request.auth.uid == memberUid || isAdmin());
+        allow list: if isSignedIn() && (isAdmin() || existing().userId == request.auth.uid);
+        allow create: if isSignedIn() && isValidId(groupId) && isValidId(memberUid) &&
+                         isValidGroupMember(incoming()) &&
+                         request.auth.uid == memberUid &&
+                         incoming().userId == request.auth.uid &&
+                         incoming().keys().hasAll(['userId', 'displayName', 'role', 'muted', 'createdAt', 'updatedAt']) &&
+                         incoming().keys().hasOnly(['userId', 'displayName', 'role', 'muted', 'createdAt', 'updatedAt']) &&
+                         (isAdmin() || incoming().role == 'member');
+        allow update: if isSignedIn() && isValidId(groupId) && isValidId(memberUid) && isValidGroupMember(incoming()) && (
+          isAdmin() ||
+          (
+            request.auth.uid == memberUid &&
+            incoming().userId == existing().userId &&
+            incoming().role == existing().role &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly(['displayName', 'muted', 'updatedAt'])
+          )
+        );
+        allow delete: if isAdmin() || (isSignedIn() && isValidId(memberUid) && request.auth.uid == memberUid);
+      }
+    }
+
+    // Group chat messages (text, voice, image, camera, document)
+    match /groupMessages/{messageId} {
+      allow get: if isSignedIn() && isValidId(messageId) && (existing().groupId == 'center_support_main' || isAdmin());
+      allow list: if isSignedIn() && (existing().groupId == 'center_support_main' || isAdmin());
+      allow create: if isSignedIn() && isValidId(messageId) && isValidGroupMessage(incoming()) &&
+                       incoming().senderId == request.auth.uid &&
+                       (isAdmin() || incoming().senderRole == 'member') &&
+                       incoming().keys().hasAll(['groupId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['groupId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentName', 'attachmentMime', 'attachmentSizeBytes', 'attachmentDataBase64', 'voiceDurationSec', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(messageId) && isValidGroupMessage(incoming()) && (
+        isAdmin() ||
+        (
+          existing().senderId == request.auth.uid &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderRole == existing().senderRole &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt'])
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(messageId) && (isAdmin() || existing().senderId == request.auth.uid);
+    }
+
+    // Official Broadcast announcements
+    match /broadcasts/{broadcastId} {
+      allow get: if isSignedIn() && isValidId(broadcastId) && (existing().channelId == 'center_broadcast' || isAdmin());
+      allow list: if isSignedIn() && (existing().channelId == 'center_broadcast' || isAdmin());
+      allow create: if isAdmin() && isValidId(broadcastId) && isValidBroadcastPost(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['channelId', 'authorId', 'authorName', 'title', 'body', 'category', 'messageType', 'pinned', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['channelId', 'authorId', 'authorName', 'title', 'body', 'category', 'messageType', 'attachmentName', 'attachmentMime', 'attachmentSizeBytes', 'attachmentDataBase64', 'voiceDurationSec', 'pinned', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(broadcastId) && isValidBroadcastPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'category', 'pinned', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(broadcastId);
+    }
+
+    // Multimedia broadcast replies (users & admins can post text, voice, image, camera, document)
+    match /broadcastReplies/{replyId} {
+      allow get: if isSignedIn() && isValidId(replyId) && (existing().channelId == 'center_broadcast' || isAdmin());
+      allow list: if isSignedIn() && (existing().channelId == 'center_broadcast' || isAdmin());
+      allow create: if isSignedIn() && isValidId(replyId) && isValidBroadcastReply(incoming()) &&
+                       incoming().senderId == request.auth.uid &&
+                       (isAdmin() || incoming().senderRole == 'member') &&
+                       incoming().keys().hasAll(['broadcastId', 'channelId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['broadcastId', 'channelId', 'senderId', 'senderName', 'senderRole', 'messageType', 'text', 'attachmentName', 'attachmentMime', 'attachmentSizeBytes', 'attachmentDataBase64', 'voiceDurationSec', 'createdAt', 'updatedAt']);
+      allow update: if isSignedIn() && isValidId(replyId) && isValidBroadcastReply(incoming()) && (
+        isAdmin() ||
+        (
+          existing().senderId == request.auth.uid &&
+          incoming().senderId == existing().senderId &&
+          incoming().senderRole == existing().senderRole &&
+          incoming().broadcastId == existing().broadcastId &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['text', 'updatedAt'])
+        )
+      );
+      allow delete: if isSignedIn() && isValidId(replyId) && (isAdmin() || existing().senderId == request.auth.uid);
+    }
+
+    // Blogging section (admins author/edit/delete; signed-in members read published posts)
+    match /blogPosts/{postId} {
+      allow get: if isSignedIn() && isValidId(postId) && (existing().channelId == 'center_blog' && existing().published == true || isAdmin());
+      allow list: if isSignedIn() && ((existing().channelId == 'center_blog' && existing().published == true) || isAdmin());
+      allow create: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().keys().hasAll(['channelId', 'authorId', 'authorName', 'title', 'summary', 'content', 'category', 'coverKey', 'published', 'featured', 'readMinutes', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['channelId', 'authorId', 'authorName', 'title', 'summary', 'content', 'category', 'coverKey', 'published', 'featured', 'readMinutes', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(postId) && isValidBlogPost(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'summary', 'content', 'category', 'coverKey', 'published', 'featured', 'readMinutes', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(postId);
+    }
+
+    // Notifications (broadcasts, new services, blog updates, policy alerts)
+    match /notifications/{notificationId} {
+      allow get: if isSignedIn() && isValidId(notificationId) && (existing().targetUserId == 'ALL' || existing().targetUserId == request.auth.uid || isAdmin());
+      allow list: if isSignedIn() && (existing().targetUserId == 'ALL' || existing().targetUserId == request.auth.uid || isAdmin());
+      allow create: if isAdmin() && isValidId(notificationId) && isValidAppNotification(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['channelId', 'targetUserId', 'title', 'body', 'notificationType', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['channelId', 'targetUserId', 'title', 'body', 'notificationType', 'createdBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(notificationId) && isValidAppNotification(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['title', 'body', 'notificationType', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // Global App Settings (controlled from Admin Management)
+    match /appSettings/{settingId} {
+      allow get: if isSignedIn() && settingId == 'global';
+      allow list: if isAdmin();
+      allow create: if isAdmin() && settingId == 'global' && isValidAppSettings(incoming()) &&
+                       incoming().keys().hasAll(['appTitle', 'adminAppTitle', 'groupName', 'groupDescription', 'allowUserPasswordChange', 'allowUserBroadcastMedia', 'allowUserGroupChat', 'activeServiceNotice', 'updatedBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['appTitle', 'adminAppTitle', 'groupName', 'groupDescription', 'allowUserPasswordChange', 'allowUserBroadcastMedia', 'allowUserGroupChat', 'activeServiceNotice', 'updatedBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && settingId == 'global' && isValidAppSettings(incoming()) &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['appTitle', 'adminAppTitle', 'groupName', 'groupDescription', 'allowUserPasswordChange', 'allowUserBroadcastMedia', 'allowUserGroupChat', 'activeServiceNotice', 'updatedBy', 'updatedAt']);
+      allow delete: if false;
+    }
+
+    // Support Services directory managed by Admin Management
+    match /serviceItems/{serviceId} {
+      allow get: if isSignedIn() && isValidId(serviceId) && (existing().channelId == 'center_services' || isAdmin());
+      allow list: if isSignedIn() && (existing().channelId == 'center_services' || isAdmin());
+      allow create: if isAdmin() && isValidId(serviceId) && isValidServiceItem(incoming()) &&
+                       incoming().createdBy == request.auth.uid &&
+                       incoming().keys().hasAll(['channelId', 'name', 'description', 'category', 'status', 'createdBy', 'createdAt', 'updatedAt']) &&
+                       incoming().keys().hasOnly(['channelId', 'name', 'description', 'category', 'status', 'createdBy', 'createdAt', 'updatedAt']);
+      allow update: if isAdmin() && isValidId(serviceId) && isValidServiceItem(incoming()) &&
+                       incoming().createdBy == existing().createdBy &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().diff(existing()).affectedKeys().hasOnly(['name', 'description', 'category', 'status', 'updatedAt']);
+      allow delete: if isAdmin() && isValidId(serviceId);
+    }
+  }
+}
